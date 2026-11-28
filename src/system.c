@@ -1,0 +1,55 @@
+#include "system.h"
+#include "board.h"
+
+static void wait_pmc(uint32_t mask)
+{
+    while ((PMC->SR & mask) != mask) {
+    }
+}
+
+void system_init(void)
+{
+    /* Watchdog is write-once; disable it for this demo. */
+    WDT->MR = WDT_MR_WDDIS;
+
+    /* 2 wait states for 48 MHz flash access. */
+    EFC->FMR = EEFC_FMR_FWS(2);
+
+    /* Enable the 12 MHz crystal, then select it as MAINCK. */
+    PMC->CKGR_MOR = CKGR_MOR_KEY | CKGR_MOR_MOSCXTEN | CKGR_MOR_MOSCXTST(8) | CKGR_MOR_MOSCRCEN;
+    wait_pmc(PMC_SR_MOSCXTS);
+
+    PMC->CKGR_MOR = CKGR_MOR_KEY | CKGR_MOR_MOSCXTEN | CKGR_MOR_MOSCXTST(8) |
+                    CKGR_MOR_MOSCRCEN | CKGR_MOR_MOSCSEL;
+    wait_pmc(PMC_SR_MOSCSELS);
+
+    PMC->MCKR = (PMC->MCKR & ~0x3u) | PMC_MCKR_CSS_MAIN;
+    wait_pmc(PMC_SR_MCKRDY);
+
+    /* PLLA = 12 MHz * (3+1) / 1 = 48 MHz. */
+    PMC->CKGR_PLLAR = CKGR_PLLAR_ONE | CKGR_PLLAR_MULA(3) | CKGR_PLLAR_DIVA(1) |
+                      CKGR_PLLAR_PLLACOUNT(0x3F);
+    wait_pmc(PMC_SR_LOCKA);
+
+    PMC->MCKR = PMC_MCKR_CSS_MAIN | PMC_MCKR_PRES_1;
+    wait_pmc(PMC_SR_MCKRDY);
+    PMC->MCKR = PMC_MCKR_CSS_PLLA | PMC_MCKR_PRES_1;
+    wait_pmc(PMC_SR_MCKRDY);
+
+    PMC->PCER0 = BIT(ID_PIOA) | BIT(ID_PIOB) | BIT(ID_PIOC) | BIT(ID_SPI);
+}
+
+void delay_us(uint32_t us)
+{
+    /* ~48 cycles per microsecond at 48 MHz; inner loop is a few cycles. */
+    volatile uint32_t count = us * 8u;
+    while (count--) {
+    }
+}
+
+void delay_ms(uint32_t ms)
+{
+    while (ms--) {
+        delay_us(1000);
+    }
+}
