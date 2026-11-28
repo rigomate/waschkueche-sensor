@@ -9,6 +9,7 @@ add_executable(${PROJECT_NAME}
     src/startup_sam3n.c
     src/system.c
     src/ili9225.c
+    src/humidity.c
     src/main.c
 )
 
