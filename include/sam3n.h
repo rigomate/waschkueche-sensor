@@ -91,7 +91,8 @@ typedef struct {
     __O  uint32_t IER;
     __O  uint32_t IDR;
     __I  uint32_t IMR;
-    __IO uint32_t CSR[4];
+    uint32_t reserved0[4];  // 0x20–0x2C
+    __IO uint32_t CSR[4];   // 0x30–0x3C
 } Spi;
 
 #define SPI ((Spi *)0x40008000u)
