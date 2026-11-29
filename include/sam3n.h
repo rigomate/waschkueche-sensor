@@ -142,6 +142,40 @@ typedef struct {
 #define SPI_PCS_NPCS2    0xBu
 
 typedef struct {
+    __O  uint32_t CR;
+    __IO uint32_t MMR;
+    __IO uint32_t SMR;
+    __IO uint32_t IADR;
+    __IO uint32_t CWGR;
+    uint32_t reserved0[3];
+    __I  uint32_t SR;
+    __O  uint32_t IER;
+    __O  uint32_t IDR;
+    __I  uint32_t IMR;
+    __I  uint32_t RHR;
+    __O  uint32_t THR;
+} Twi;
+
+#define TWI0 ((Twi *)0x40018000u)
+
+#define TWI_CR_START   BIT(0)
+#define TWI_CR_STOP    BIT(1)
+#define TWI_CR_MSEN    BIT(2)
+#define TWI_CR_MSDIS   BIT(3)
+#define TWI_CR_SWRST   BIT(7)
+
+#define TWI_MMR_IADRSZ_1_BYTE BIT(8)
+#define TWI_MMR_MREAD         BIT(12)
+#define TWI_MMR_DADR(v)       ((uint32_t)(v) << 16)
+
+#define TWI_SR_TXCOMP  BIT(0)
+#define TWI_SR_RXRDY   BIT(1)
+#define TWI_SR_TXRDY   BIT(2)
+#define TWI_SR_OVRE    BIT(6)
+#define TWI_SR_NACK    BIT(8)
+#define TWI_SR_ARBLST  BIT(9)
+
+typedef struct {
     __O  uint32_t SCER;
     __O  uint32_t SCDR;
     __I  uint32_t SCSR;

@@ -17,9 +17,8 @@ int main(void)
         /* Read real humidity from BME280 sensor and log to graph */
         uint16_t humidity_raw = bme280_read(BME_REG_HUMIDITY);
         
-        /* Convert raw BME280 humidity register value (0x76) to percentage using standard conversion */
-        /* RH% = (raw * 50 / 32768) - based on BME280 register 0x76 values */
-        uint8_t rh_percent = (humidity_raw > 0) ? ((uint8_t)(humidity_raw * 50UL / 32768)) : 0;
+        /* BME280 humidity is a 16-bit unsigned raw value in registers 0xFD/0xFE. */
+        uint8_t rh_percent = (uint8_t)(humidity_raw * 100UL / 65535UL);
         
         humidity_log_sample(rh_percent);
 

@@ -3,7 +3,7 @@
 
 #include <stdint.h>
 
-#define BME_REG_HUMIDITY        0x76
+#define BME_REG_HUMIDITY        0xFD
 
 /*
  * BME280 sensor support for SAM3N-EK.
