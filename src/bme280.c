@@ -295,14 +295,9 @@ bool bme280_read_compensated(int16_t *temperature_centi_c,
         return false;
     }
 
-/*    adc_temperature = ((uint32_t)data[0] << 12) |
+    adc_temperature = ((uint32_t)data[0] << 12) |
                       ((uint32_t)data[1] << 4) |
                       ((uint32_t)data[2] >> 4);
-*/
-    adc_temperature =
-        ((uint32_t)data[3] << 12) |
-        ((uint32_t)data[4] << 4)  |
-        ((uint32_t)data[5] >> 4);
     adc_humidity = ((uint16_t)data[6] << 8) | data[7];
 
     if (adc_temperature == 0x80000u) {
