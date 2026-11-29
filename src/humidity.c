@@ -7,12 +7,12 @@
 #define PLOT_H 140
 #define HISTORY_LEN PLOT_W
 
-#define COLOR_BG     COLOR_NAVY
 #define COLOR_GRID   0x3186
 #define COLOR_AXIS   COLOR_WHITE
 #define COLOR_LINE   COLOR_CYAN
 #define COLOR_VALUE  COLOR_YELLOW
 
+static uint16_t s_background_color = COLOR_NAVY;
 static uint8_t s_hist[HISTORY_LEN];
 static uint16_t s_count;
 static uint8_t s_last;
@@ -55,7 +55,7 @@ static void draw_value(void)
 {
     char text[5];
     format_value(text, s_last, s_have_sample);
-    ili9225_draw_string(8, 20, text, COLOR_VALUE, COLOR_BG, 3);
+    ili9225_draw_string(8, 20, text, COLOR_VALUE, s_background_color, 3);
 }
 
 static void draw_grid(void)
@@ -63,7 +63,7 @@ static void draw_grid(void)
     static const uint8_t marks[] = {0, 25, 50, 75, 100};
     uint16_t i;
 
-    ili9225_fill_rect(PLOT_X, PLOT_Y, PLOT_W, PLOT_H, COLOR_BG);
+    ili9225_fill_rect(PLOT_X, PLOT_Y, PLOT_W, PLOT_H, s_background_color);
 
     for (i = 0; i < 5; i++) {
         uint16_t y = rh_to_y(marks[i]);
@@ -75,10 +75,10 @@ static void draw_grid(void)
 
 static void draw_axis_labels(void)
 {
-    ili9225_draw_string(2, (uint16_t)(rh_to_y(100) - 2), "100", COLOR_WHITE, COLOR_BG, 1);
-    ili9225_draw_string(8, (uint16_t)(rh_to_y(50) - 3), "50", COLOR_WHITE, COLOR_BG, 1);
-    ili9225_draw_string(14, (uint16_t)(rh_to_y(0) - 6), "0", COLOR_WHITE, COLOR_BG, 1);
-    ili9225_draw_string(PLOT_X, (uint16_t)(PLOT_Y + PLOT_H + 4), "150 min", COLOR_WHITE, COLOR_BG, 1);
+    ili9225_draw_string(2, (uint16_t)(rh_to_y(100) - 2), "100", COLOR_WHITE, s_background_color, 1);
+    ili9225_draw_string(8, (uint16_t)(rh_to_y(50) - 3), "50", COLOR_WHITE, s_background_color, 1);
+    ili9225_draw_string(14, (uint16_t)(rh_to_y(0) - 6), "0", COLOR_WHITE, s_background_color, 1);
+    ili9225_draw_string(PLOT_X, (uint16_t)(PLOT_Y + PLOT_H + 4), "25 Stunden", COLOR_WHITE, s_background_color, 1);
 }
 
 static void draw_trace(void)
@@ -109,6 +109,15 @@ static void draw_trace(void)
     }
 }
 
+static void draw_screen(void)
+{
+    ili9225_fill(s_background_color);
+    ili9225_draw_string(8, 4, "Luftfeuchtigkeit", COLOR_WHITE, s_background_color, 2);
+    draw_value();
+    draw_axis_labels();
+    draw_trace();
+}
+
 void humidity_graph_init(void)
 {
     uint16_t i;
@@ -120,20 +129,23 @@ void humidity_graph_init(void)
         s_hist[i] = 0;
     }
 
-    ili9225_fill(COLOR_BG);
-    ili9225_draw_string(8, 4, "humidity", COLOR_WHITE, COLOR_BG, 2);
-    draw_value();
-    draw_axis_labels();
-    draw_trace();
+    s_background_color = COLOR_NAVY;
+    draw_screen();
 }
 
 void humidity_log_sample(uint8_t rh_percent)
 {
     uint16_t i;
+    uint16_t background_color;
+    uint8_t background_changed;
 
     if (rh_percent > 100) {
         rh_percent = 100;
     }
+
+    background_color = (rh_percent > 50u) ? COLOR_RED : COLOR_NAVY;
+    background_changed = (background_color != s_background_color);
+    s_background_color = background_color;
 
     if (s_count < HISTORY_LEN) {
         s_hist[s_count++] = rh_percent;
@@ -146,8 +158,12 @@ void humidity_log_sample(uint8_t rh_percent)
 
     s_last = rh_percent;
     s_have_sample = 1;
-    draw_value();
-    draw_trace();
+    if (background_changed) {
+        draw_screen();
+    } else {
+        draw_value();
+        draw_trace();
+    }
 }
 
 uint8_t humidity_last_percent(void)

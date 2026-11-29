@@ -4,6 +4,9 @@
 #include "system.h"
 #include "../include/bme280.h"
 
+#define HUMIDITY_SAMPLE_INTERVAL_MS 600000u //10 minutes
+//#define HUMIDITY_SAMPLE_INTERVAL_MS 600u
+
 volatile uint8_t val = 0;
 
 int main(void)
@@ -13,17 +16,17 @@ int main(void)
     humidity_graph_init();
     bme280_init();
 
+    uint32_t last_sample_ms = system_millis() - HUMIDITY_SAMPLE_INTERVAL_MS;
     for (;;) {
-        /* Read real humidity from BME280 sensor and log to graph */
-        uint16_t humidity_raw = bme280_read(BME_REG_HUMIDITY);
-        
-        /* BME280 humidity is a 16-bit unsigned raw value in registers 0xFD/0xFE. */
-        uint8_t rh_percent = (uint8_t)(humidity_raw * 100UL / 65535UL);
-        
-        humidity_log_sample(rh_percent);
+        uint32_t now = system_millis();
+        if ((uint32_t)(now - last_sample_ms) >= HUMIDITY_SAMPLE_INTERVAL_MS) {
+            uint16_t humidity_raw = bme280_read(BME_REG_HUMIDITY);
+            uint8_t rh_percent = (uint8_t)(humidity_raw * 100UL / 65535UL);
 
-        /* Small delay between readings to avoid excessive sensor access */
-        volatile uint32_t wfi = 1;
-        while(wfi--){};
+            humidity_log_sample(rh_percent);
+            last_sample_ms = now;
+        }
+
+        __asm volatile ("wfi");
     }
 }

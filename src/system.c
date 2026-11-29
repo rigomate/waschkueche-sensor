@@ -1,6 +1,22 @@
 #include "system.h"
 #include "board.h"
 
+#define SYST_CSR_ENABLE   BIT(0)
+#define SYST_CSR_TICKINT  BIT(1)
+#define SYST_CSR_CLKSOURCE BIT(2)
+
+static volatile uint32_t system_tick_ms;
+
+void SysTick_Handler(void)
+{
+    system_tick_ms++;
+}
+
+uint32_t system_millis(void)
+{
+    return system_tick_ms;
+}
+
 static void wait_pmc(uint32_t mask)
 {
     while ((PMC->SR & mask) != mask) {
@@ -37,6 +53,11 @@ void system_init(void)
     wait_pmc(PMC_SR_MCKRDY);
 
     PMC->PCER0 = BIT(ID_PIOA) | BIT(ID_PIOB) | BIT(ID_PIOC) | BIT(ID_SPI) | BIT(ID_TWI0);
+
+    system_tick_ms = 0u;
+    SYST_RVR = 48000u - 1u;
+    SYST_CVR = 0u;
+    SYST_CSR = SYST_CSR_ENABLE | SYST_CSR_TICKINT | SYST_CSR_CLKSOURCE;
 }
 
 void delay_us(uint32_t us)
