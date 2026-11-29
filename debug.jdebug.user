@@ -1,0 +1,28 @@
+
+
+
+Breakpoint=/home/mester/projects/mosokonyha2/src/main.c:25:15, State=BP_STATE_DISABLED
+Breakpoint=/home/mester/projects/mosokonyha2/src/system.c:43, State=BP_STATE_DISABLED
+OpenDocument="bme280.c", FilePath="/home/mester/projects/mosokonyha2/src/bme280.c", Line=255
+OpenDocument="ili9225.c", FilePath="/home/mester/projects/mosokonyha2/src/ili9225.c", Line=39
+OpenDocument="system.c", FilePath="/home/mester/projects/mosokonyha2/src/system.c", Line=0
+OpenDocument="startup_sam3n.c", FilePath="/home/mester/projects/mosokonyha2/src/startup_sam3n.c", Line=47
+OpenDocument="main.c", FilePath="/home/mester/projects/mosokonyha2/src/main.c", Line=0
+OpenToolbar="Debug", Floating=0, x=0, y=0
+OpenWindow="Call Stack", DockArea=RIGHT, x=0, y=0, w=1039, h=265, FilterBarShown=0, TotalValueBarShown=0, ToolBarShown=0
+OpenWindow="Registers 1", DockArea=RIGHT, x=0, y=1, w=1039, h=854, FilterBarShown=0, TotalValueBarShown=0, ToolBarShown=0, FilteredItems=[], RefreshRate=2
+OpenWindow="Memory 1", DockArea=BOTTOM, x=1, y=0, w=1196, h=207, FilterBarShown=0, TotalValueBarShown=0, ToolBarShown=0, EditorAddress=0x0
+OpenWindow="Watched Data 1", DockArea=LEFT, x=0, y=1, w=425, h=414, FilterBarShown=0, TotalValueBarShown=0, ToolBarShown=0, RefreshRate=2
+OpenWindow="Functions", DockArea=LEFT, x=0, y=0, w=425, h=705, FilterBarShown=0, TotalValueBarShown=0, ToolBarShown=0
+OpenWindow="Console", DockArea=BOTTOM, x=0, y=0, w=1198, h=207, FilterBarShown=0, TotalValueBarShown=0, ToolBarShown=0
+SmartViewPlugin="", Page="", Toolbar="Hidden", Window="SmartView 1"
+TableHeader="Functions", SortCol="Name", SortOrder="ASCENDING", VisibleCols=["Name";"Address";"Size";"#Insts";"Source"], ColWidths=[938;77;48;57;154]
+TableHeader="Power Sampling", SortCol="None", SortOrder="ASCENDING", VisibleCols=["Index";"Time";"Ch 0"], ColWidths=[100;100;100]
+TableHeader="Registers 1", SortCol="Name", SortOrder="ASCENDING", VisibleCols=["Name";"Value";"Description"], ColWidths=[166;105;753]
+TableHeader="RegisterSelectionDialog", SortCol="None", SortOrder="ASCENDING", VisibleCols=[], ColWidths=[]
+TableHeader="TargetExceptionDialog", SortCol="Name", SortOrder="ASCENDING", VisibleCols=["Name";"Value";"Address";"Description"], ColWidths=[200;100;100;747]
+TableHeader="Call Stack", SortCol="Function", SortOrder="ASCENDING", VisibleCols=["Function";"Stack Frame";"Source";"PC";"Return Address";"Stack Used"], ColWidths=[98;112;112;77;98;542]
+TableHeader="Watched Data 1", SortCol="Expression", SortOrder="ASCENDING", VisibleCols=["Expression";"Value";"Location"], ColWidths=[131;118;176]
+WatchedExpression="adc_humidity", RefreshState=2, DisplayFormat=DISPLAY_FORMAT_HEX, Window=Watched Data 1
+WatchedExpression="data", RefreshState=2, DisplayFormat=DISPLAY_FORMAT_HEX, Window=Watched Data 1
+WatchedExpression="adc_temperature", RefreshState=2, DisplayFormat=DISPLAY_FORMAT_HEX, Window=Watched Data 1
