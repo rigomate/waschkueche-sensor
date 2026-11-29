@@ -133,9 +133,8 @@ void humidity_graph_init(void)
     draw_screen();
 }
 
-void humidity_log_sample(uint8_t rh_percent)
+static uint8_t set_current_value(uint8_t rh_percent)
 {
-    uint16_t i;
     uint16_t background_color;
     uint8_t background_changed;
 
@@ -147,6 +146,31 @@ void humidity_log_sample(uint8_t rh_percent)
     background_changed = (background_color != s_background_color);
     s_background_color = background_color;
 
+    s_last = rh_percent;
+    s_have_sample = 1;
+    return background_changed;
+}
+
+void humidity_update_value(uint8_t rh_percent)
+{
+    if (set_current_value(rh_percent)) {
+        draw_screen();
+    } else {
+        draw_value();
+    }
+}
+
+void humidity_log_sample(uint8_t rh_percent)
+{
+    uint16_t i;
+    uint8_t background_changed;
+
+    if (rh_percent > 100u) {
+        rh_percent = 100u;
+    }
+
+    background_changed = set_current_value(rh_percent);
+
     if (s_count < HISTORY_LEN) {
         s_hist[s_count++] = rh_percent;
     } else {
@@ -156,8 +180,6 @@ void humidity_log_sample(uint8_t rh_percent)
         s_hist[HISTORY_LEN - 1] = rh_percent;
     }
 
-    s_last = rh_percent;
-    s_have_sample = 1;
     if (background_changed) {
         draw_screen();
     } else {

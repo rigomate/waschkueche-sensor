@@ -3,14 +3,12 @@
 
 #include <stdint.h>
 
-/*
- * Humidity history graph for the 176x220 ILI9225.
- *
- * Call humidity_log_sample() once per minute with relative humidity
- * in percent (0-100). The sensor itself is not read here.
- */
+/* Humidity display for the 176x220 ILI9225. Values are relative humidity (0-100). */
 
 void humidity_graph_init(void);
+/* Refresh the displayed value without adding a graph point. */
+void humidity_update_value(uint8_t rh_percent);
+/* Add a graph point and update the displayed value. */
 void humidity_log_sample(uint8_t rh_percent);
 uint8_t humidity_last_percent(void);
 
