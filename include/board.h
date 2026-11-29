@@ -22,6 +22,10 @@
 #define PIN_LCD_CS     30u
 #define PIN_LCD_BL     13u
 
+/* BME280 TWI/SMBUS pins */
+#define PIN_BME_SDA    3u
+#define PIN_BME_SCL    4u
+
 #define LCD_WIDTH  176
 #define LCD_HEIGHT 220
 

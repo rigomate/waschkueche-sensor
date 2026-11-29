@@ -2,6 +2,7 @@
 #include "ili9225.h"
 #include "system.h"
 
+volatile uint8_t val = 0;
 int main(void)
 {
     system_init();
@@ -12,5 +13,11 @@ int main(void)
         /* Call once per minute when a sensor is wired:
          *   humidity_log_sample(rh_percent);
          */
+         humidity_log_sample(val);
+
+         val++;
+         if (val > 100) {
+            val = 0;
+         }
     }
 }
