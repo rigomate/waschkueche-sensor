@@ -23,15 +23,17 @@ int main(void)
     for (;;) {
         now = system_millis();
         if ((uint32_t)(now - last_value_refresh_ms) >= HUMIDITY_VALUE_REFRESH_INTERVAL_MS) {
-            uint16_t humidity_raw = bme280_read(BME_REG_HUMIDITY);
-            uint8_t rh_percent = (uint8_t)(humidity_raw * 100UL / 65535UL);
-
-            humidity_update_value(rh_percent);
+            uint8_t rh_percent;
+            bool humidity_valid = bme280_read_humidity_percent(&rh_percent);
             last_value_refresh_ms = now;
 
-            if ((uint32_t)(now - last_graph_sample_ms) >= HUMIDITY_GRAPH_INTERVAL_MS) {
-                humidity_log_sample(rh_percent);
-                last_graph_sample_ms = now;
+            if (humidity_valid) {
+                humidity_update_value(rh_percent);
+
+                if ((uint32_t)(now - last_graph_sample_ms) >= HUMIDITY_GRAPH_INTERVAL_MS) {
+                    humidity_log_sample(rh_percent);
+                    last_graph_sample_ms = now;
+                }
             }
         }
 

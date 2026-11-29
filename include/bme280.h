@@ -2,6 +2,7 @@
 #define BME280_H_
 
 #include <stdint.h>
+#include <stdbool.h>
 
 #define BME_REG_HUMIDITY        0xFD
 
@@ -15,5 +16,7 @@
 
 void bme280_init(void);
 uint16_t bme280_read(uint16_t register_addr);
+/* Returns false if initialization, calibration, or the sensor read failed. */
+bool bme280_read_humidity_percent(uint8_t *humidity_percent);
 
 #endif
