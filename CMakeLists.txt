@@ -3,7 +3,7 @@ cmake_minimum_required(VERSION 3.16)
 project(sam3n_ek_lcd C ASM)
 
 set(MCU sam3n4c)
-set(CPU_FLAGS -mcpu=cortex-m3 -mthumb -g3 -Wextra -Wall)
+set(CPU_FLAGS -mcpu=cortex-m3 -mthumb -g3)
 
 add_executable(${PROJECT_NAME}
     src/startup_sam3n.c
