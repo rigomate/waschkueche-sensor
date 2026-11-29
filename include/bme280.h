@@ -13,3 +13,5 @@
 
 void bme280_init(void);
 uint16_t bme280_read(uint16_t register_addr);
+
+#endif

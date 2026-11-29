@@ -11,6 +11,7 @@ add_executable(${PROJECT_NAME}
     src/ili9225.c
     src/humidity.c
     src/main.c
+    src/bme280.c
 )
 
 target_include_directories(${PROJECT_NAME} PRIVATE include)

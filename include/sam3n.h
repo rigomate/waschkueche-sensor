@@ -13,6 +13,20 @@
 #define IFLASH_ADDR  0x00400000u
 #define IRAM_ADDR    0x20000000u
 
+/* SPI Base Address (used for SMBUS controller) */
+#define SPI_BASE     0x40008000u
+
+/* SAM3N4C specific: SMBUS Controller within SPI peripheral */
+/* SMBUS registers are located at SPI_BASE + offset */
+#define SMCR_OFFSET   (SPI_BASE + 0x46c8u)    /* SMBus Control Register */
+#define SPDR_OFFSET   (SPI_BASE + 0x4720u)    /* Single Data Register */
+
+/* SMBUS Control and Status Registers bits */
+#define SPCR_SMCR     BIT(13)                   /* SMBus Control register within SPI */
+#define SPCR_SMAR     BIT(13)                   /* Address mask register offset */
+#define SPCR_SBRR     (0x4u << 16)              /* Shift speed base at offset 0x46c8+0x4 */
+#define SPCR_STSR     (0x4u << 16)              /* Status register at offset 0x46c8+0x4 */
+
 /* Peripheral IDs */
 #define ID_SUPC   0
 #define ID_RSTC   1
