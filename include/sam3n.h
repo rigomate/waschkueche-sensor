@@ -42,6 +42,7 @@
 #define ID_PIOC   13
 #define ID_USART0 14
 #define ID_USART1 15
+#define ID_TWI0 19
 #define ID_SPI    21
 
 /* Cortex-M3 */

@@ -36,7 +36,7 @@ void system_init(void)
     PMC->MCKR = PMC_MCKR_CSS_PLLA | PMC_MCKR_PRES_1;
     wait_pmc(PMC_SR_MCKRDY);
 
-    PMC->PCER0 = BIT(ID_PIOA) | BIT(ID_PIOB) | BIT(ID_PIOC) | BIT(ID_SPI);
+    PMC->PCER0 = BIT(ID_PIOA) | BIT(ID_PIOB) | BIT(ID_PIOC) | BIT(ID_SPI) | BIT(ID_TWI0);
 }
 
 void delay_us(uint32_t us)
