@@ -10,11 +10,13 @@
 #define BME280_REG_RESET     0xE0u
 #define BME280_REG_CALIB_T1  0x88u
 #define BME280_REG_CALIB_H2  0xE1u
+#define BME280_REG_STATUS    0xF3u
 #define BME280_REG_CTRL_HUM  0xF2u
 #define BME280_REG_CTRL_MEAS 0xF4u
 #define BME280_REG_CONFIG    0xF5u
 #define BME280_REG_DATA      0xF7u
 #define BME280_CHIP_ID       0x60u
+#define BME280_STATUS_IM_UPDATE BIT(0)
 
 typedef struct {
     uint16_t dig_T1;
@@ -122,6 +124,23 @@ static bool twi_read_bytes(uint8_t register_addr, uint8_t *data, uint32_t length
     return twi_wait_for(TWI_SR_TXCOMP);
 }
 
+static bool wait_for_status_clear(uint8_t mask)
+{
+    uint8_t status;
+    uint8_t timeout = 20u;
+
+    while (timeout--) {
+        if (!twi_read_bytes(BME280_REG_STATUS, &status, 1u)) {
+            return false;
+        }
+        if ((status & mask) == 0u) {
+            return true;
+        }
+        delay_ms(1u);
+    }
+    return false;
+}
+
 static bool read_calibration(void)
 {
     uint8_t calib_t[26];
@@ -149,12 +168,14 @@ static bool read_calibration(void)
     return true;
 }
 
-static bool compensate_temperature(uint32_t adc_temperature, int32_t *t_fine)
+static bool compensate_temperature(uint32_t adc_temperature, int32_t *t_fine,
+                                   int16_t *temperature_centi_c)
 {
     int64_t var1;
     int64_t var2;
     int64_t delta;
     int64_t fine;
+    int64_t temperature;
 
     delta = (int64_t)(adc_temperature >> 3) -
             ((int64_t)s_calibration.dig_T1 * 2);
@@ -168,6 +189,12 @@ static bool compensate_temperature(uint32_t adc_temperature, int32_t *t_fine)
     }
 
     *t_fine = (int32_t)fine;
+    temperature = (fine * 5 + 128) >> 8;
+    if (temperature < -4000 || temperature > 8500) {
+        return false;
+    }
+
+    *temperature_centi_c = (int16_t)temperature;
     return true;
 }
 
@@ -220,7 +247,9 @@ void bme280_init(void)
     if (!twi_write_byte(BME280_REG_RESET, 0xB6u)) {
         return;
     }
-    delay_ms(2u);
+    if (!wait_for_status_clear(BME280_STATUS_IM_UPDATE)) {
+        return;
+    }
 
     if (!read_calibration()) {
         return;
@@ -232,6 +261,7 @@ void bme280_init(void)
         !twi_write_byte(BME280_REG_CTRL_MEAS, 0x27u)) {
         return;
     }
+    delay_ms(30u);
     s_calibration_valid = true;
 }
 
@@ -250,7 +280,8 @@ uint16_t bme280_read_reg(uint16_t register_addr)
     return bme280_read(register_addr);
 }
 
-bool bme280_read_humidity_percent(uint8_t *humidity_percent)
+bool bme280_read_compensated(int16_t *temperature_centi_c,
+                             uint8_t *humidity_percent)
 {
     uint8_t data[8];
     uint32_t adc_temperature;
@@ -258,17 +289,28 @@ bool bme280_read_humidity_percent(uint8_t *humidity_percent)
     uint32_t humidity_q10;
     int32_t t_fine;
 
-    if (!s_calibration_valid || humidity_percent == 0 ||
+    if (!s_calibration_valid || temperature_centi_c == 0 ||
+        humidity_percent == 0 ||
         !twi_read_bytes(BME280_REG_DATA, data, sizeof(data))) {
         return false;
     }
 
-    adc_temperature = ((uint32_t)data[0] << 12) |
+/*    adc_temperature = ((uint32_t)data[0] << 12) |
                       ((uint32_t)data[1] << 4) |
                       ((uint32_t)data[2] >> 4);
+*/
+    adc_temperature =
+        ((uint32_t)data[3] << 12) |
+        ((uint32_t)data[4] << 4)  |
+        ((uint32_t)data[5] >> 4);
     adc_humidity = ((uint16_t)data[6] << 8) | data[7];
 
-    if (!compensate_temperature(adc_temperature, &t_fine)) {
+    if (adc_temperature == 0x80000u) {
+        return false;
+    }
+
+    if (!compensate_temperature(adc_temperature, &t_fine,
+                                temperature_centi_c)) {
         return false;
     }
 
@@ -278,4 +320,11 @@ bool bme280_read_humidity_percent(uint8_t *humidity_percent)
         *humidity_percent = 100u;
     }
     return true;
+}
+
+bool bme280_read_humidity_percent(uint8_t *humidity_percent)
+{
+    int16_t temperature_centi_c;
+
+    return bme280_read_compensated(&temperature_centi_c, humidity_percent);
 }

@@ -16,6 +16,7 @@ static uint16_t s_background_color = COLOR_NAVY;
 static uint8_t s_hist[HISTORY_LEN];
 static uint16_t s_count;
 static uint8_t s_last;
+static int16_t s_temperature_centi_c;
 static uint8_t s_have_sample;
 
 static uint16_t rh_to_y(uint8_t rh)
@@ -26,36 +27,48 @@ static uint16_t rh_to_y(uint8_t rh)
     return (uint16_t)(PLOT_Y + PLOT_H - 1u - ((uint32_t)rh * (PLOT_H - 1u)) / 100u);
 }
 
-static void format_value(char *buf, uint8_t rh, int valid)
+static void append_number(char *buf, uint16_t *index, uint32_t value)
 {
-    if (!valid) {
-        buf[0] = '-';
-        buf[1] = '-';
-        buf[2] = '%';
-        buf[3] = ' ';
-        buf[4] = 0;
-        return;
+    if (value >= 100u) {
+        buf[(*index)++] = (char)('0' + value / 100u);
     }
-    if (rh >= 100) {
-        buf[0] = '1';
-        buf[1] = '0';
-        buf[2] = '0';
-        buf[3] = '%';
-        buf[4] = 0;
-        return;
+    if (value >= 10u) {
+        buf[(*index)++] = (char)('0' + (value / 10u) % 10u);
     }
-    buf[0] = (rh >= 10) ? (char)('0' + rh / 10) : ' ';
-    buf[1] = (char)('0' + (rh % 10));
-    buf[2] = '%';
-    buf[3] = ' ';
-    buf[4] = 0;
+    buf[(*index)++] = (char)('0' + value % 10u);
 }
 
-static void draw_value(void)
+static void draw_values(void)
 {
-    char text[5];
-    format_value(text, s_last, s_have_sample);
-    ili9225_draw_string(8, 20, text, COLOR_VALUE, s_background_color, 3);
+    char text[16];
+    uint16_t index = 0;
+    uint32_t temperature;
+
+    if (s_have_sample) {
+        int32_t temp_centi = s_temperature_centi_c;
+        if (temp_centi < 0) {
+            text[index++] = '-';
+            temp_centi = -temp_centi;
+        }
+        temperature = ((uint32_t)temp_centi + 50u) / 100u;
+        append_number(text, &index, temperature);
+    } else {
+        text[index++] = '-';
+        text[index++] = '-';
+    }
+
+    text[index++] = 'C';
+    text[index++] = ' ';
+    if (s_have_sample) {
+        append_number(text, &index, s_last);
+    } else {
+        text[index++] = '-';
+        text[index++] = '-';
+    }
+    text[index++] = '%';
+    text[index] = 0;
+
+    ili9225_draw_string(7, 16, text, COLOR_VALUE, s_background_color, 3);
 }
 
 static void draw_grid(void)
@@ -112,8 +125,7 @@ static void draw_trace(void)
 static void draw_screen(void)
 {
     ili9225_fill(s_background_color);
-    ili9225_draw_string(8, 4, "Luftfeuchtigkeit", COLOR_WHITE, s_background_color, 2);
-    draw_value();
+    draw_values();
     draw_axis_labels();
     draw_trace();
 }
@@ -124,6 +136,7 @@ void humidity_graph_init(void)
 
     s_count = 0;
     s_last = 0;
+    s_temperature_centi_c = 0;
     s_have_sample = 0;
     for (i = 0; i < HISTORY_LEN; i++) {
         s_hist[i] = 0;
@@ -133,7 +146,7 @@ void humidity_graph_init(void)
     draw_screen();
 }
 
-static uint8_t set_current_value(uint8_t rh_percent)
+static uint8_t set_current_values(int16_t temperature_centi_c, uint8_t rh_percent)
 {
     uint16_t background_color;
     uint8_t background_changed;
@@ -142,34 +155,38 @@ static uint8_t set_current_value(uint8_t rh_percent)
         rh_percent = 100;
     }
 
-    background_color = (rh_percent > 50u) ? COLOR_RED : COLOR_NAVY;
+    if (rh_percent > 70u) {
+        background_color = COLOR_RED;
+    } else if (rh_percent > 60u) {
+        background_color = COLOR_NAVY;
+    } else {
+        background_color = COLOR_GREEN;
+    }
     background_changed = (background_color != s_background_color);
     s_background_color = background_color;
 
     s_last = rh_percent;
+    s_temperature_centi_c = temperature_centi_c;
     s_have_sample = 1;
     return background_changed;
 }
 
-void humidity_update_value(uint8_t rh_percent)
+void humidity_update_values(int16_t temperature_centi_c, uint8_t rh_percent)
 {
-    if (set_current_value(rh_percent)) {
+    if (set_current_values(temperature_centi_c, rh_percent)) {
         draw_screen();
     } else {
-        draw_value();
+        draw_values();
     }
 }
 
 void humidity_log_sample(uint8_t rh_percent)
 {
     uint16_t i;
-    uint8_t background_changed;
 
     if (rh_percent > 100u) {
         rh_percent = 100u;
     }
-
-    background_changed = set_current_value(rh_percent);
 
     if (s_count < HISTORY_LEN) {
         s_hist[s_count++] = rh_percent;
@@ -180,12 +197,7 @@ void humidity_log_sample(uint8_t rh_percent)
         s_hist[HISTORY_LEN - 1] = rh_percent;
     }
 
-    if (background_changed) {
-        draw_screen();
-    } else {
-        draw_value();
-        draw_trace();
-    }
+    draw_trace();
 }
 
 uint8_t humidity_last_percent(void)
