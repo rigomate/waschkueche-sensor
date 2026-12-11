@@ -15,7 +15,6 @@
  */
 
 void bme280_init(void);
-uint16_t bme280_read(uint16_t register_addr);
 /* Returns false if initialization, calibration, or the sensor read failed. */
 bool bme280_read_humidity_percent(uint8_t *humidity_percent);
 bool bme280_read_compensated(int16_t *temperature_centi_c,

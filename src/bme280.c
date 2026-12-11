@@ -4,7 +4,8 @@
 #include "system.h"
 #include <stdbool.h>
 
-#define BME280_I2C_ADDRESS 0x76u
+#define BME280_ADDR_PRIMARY   0x76u
+#define BME280_ADDR_SECONDARY 0x77u
 
 #define BME280_REG_CHIP_ID   0xD0u
 #define BME280_REG_RESET     0xE0u
@@ -17,6 +18,7 @@
 #define BME280_REG_DATA      0xF7u
 #define BME280_CHIP_ID       0x60u
 #define BME280_STATUS_IM_UPDATE BIT(0)
+#define BME280_STATUS_MEASURING BIT(3)
 
 typedef struct {
     uint16_t dig_T1;
@@ -32,6 +34,7 @@ typedef struct {
 
 static Bme280Calibration s_calibration;
 static bool s_calibration_valid;
+static uint8_t s_i2c_addr = BME280_ADDR_PRIMARY;
 
 static uint16_t read_u16_le(const uint8_t *data)
 {
@@ -40,29 +43,13 @@ static uint16_t read_u16_le(const uint8_t *data)
 
 static int16_t read_s16_le(const uint8_t *data)
 {
-    int32_t value = read_u16_le(data);
-    if ((value & 0x8000) != 0) {
-        value -= 0x10000;
-    }
-    return (int16_t)value;
+    return (int16_t)read_u16_le(data);
 }
 
 static int16_t sign_extend_12(uint16_t value)
 {
-    int32_t signed_value = value & 0x0FFFu;
-    if ((signed_value & 0x0800) != 0) {
-        signed_value -= 0x1000;
-    }
-    return (int16_t)signed_value;
-}
-
-static int8_t sign_extend_8(uint8_t value)
-{
-    int16_t signed_value = value;
-    if ((signed_value & 0x80) != 0) {
-        signed_value -= 0x100;
-    }
-    return (int8_t)signed_value;
+    int16_t signed_value = (int16_t)(value << 4);
+    return (int16_t)(signed_value >> 4);
 }
 
 static bool twi_wait_for(uint32_t mask)
@@ -72,23 +59,21 @@ static bool twi_wait_for(uint32_t mask)
     while (timeout--) {
         uint32_t sr = TWI0->SR;
         if ((sr & (TWI_SR_NACK | TWI_SR_ARBLST)) != 0u) {
+            TWI0->CR = TWI_CR_STOP;
             return false;
         }
         if ((sr & mask) == mask) {
             return true;
         }
     }
+    TWI0->CR = TWI_CR_STOP;
     return false;
 }
 
 static bool twi_write_byte(uint8_t register_addr, uint8_t value)
 {
-    TWI0->MMR = TWI_MMR_DADR(BME280_I2C_ADDRESS) | TWI_MMR_IADRSZ_1_BYTE;
+    TWI0->MMR = TWI_MMR_DADR(s_i2c_addr) | TWI_MMR_IADRSZ_1_BYTE;
     TWI0->IADR = register_addr;
-
-    if (!twi_wait_for(TWI_SR_TXRDY)) {
-        return false;
-    }
     TWI0->THR = value;
     if (!twi_wait_for(TWI_SR_TXRDY)) {
         return false;
@@ -106,13 +91,20 @@ static bool twi_read_bytes(uint8_t register_addr, uint8_t *data, uint32_t length
         return false;
     }
 
-    TWI0->MMR = TWI_MMR_DADR(BME280_I2C_ADDRESS) |
+    TWI0->MMR = TWI_MMR_DADR(s_i2c_addr) |
                 TWI_MMR_IADRSZ_1_BYTE | TWI_MMR_MREAD;
     TWI0->IADR = register_addr;
-    TWI0->CR = TWI_CR_START;
+
+    /* Single-byte reads must raise START and STOP together so the last
+     * (only) byte is NACKed. Multi-byte reads STOP before the last RXRDY. */
+    if (length == 1u) {
+        TWI0->CR = TWI_CR_START | TWI_CR_STOP;
+    } else {
+        TWI0->CR = TWI_CR_START;
+    }
 
     for (i = 0u; i < length; i++) {
-        if (i + 1u == length) {
+        if (length > 1u && i + 1u == length) {
             TWI0->CR = TWI_CR_STOP;
         }
         if (!twi_wait_for(TWI_SR_RXRDY)) {
@@ -127,7 +119,7 @@ static bool twi_read_bytes(uint8_t register_addr, uint8_t *data, uint32_t length
 static bool wait_for_status_clear(uint8_t mask)
 {
     uint8_t status;
-    uint8_t timeout = 20u;
+    uint8_t timeout = 50u;
 
     while (timeout--) {
         if (!twi_read_bytes(BME280_REG_STATUS, &status, 1u)) {
@@ -136,7 +128,7 @@ static bool wait_for_status_clear(uint8_t mask)
         if ((status & mask) == 0u) {
             return true;
         }
-        delay_ms(1u);
+        delay_ms(2u);
     }
     return false;
 }
@@ -164,32 +156,26 @@ static bool read_calibration(void)
     h5 = ((uint16_t)calib_h[5] << 4) | (calib_h[4] >> 4);
     s_calibration.dig_H4 = sign_extend_12(h4);
     s_calibration.dig_H5 = sign_extend_12(h5);
-    s_calibration.dig_H6 = sign_extend_8(calib_h[6]);
+    s_calibration.dig_H6 = (int8_t)calib_h[6];
     return true;
 }
 
+/* Bosch BME280 32-bit integer compensation, datasheet appendix. */
 static bool compensate_temperature(uint32_t adc_temperature, int32_t *t_fine,
                                    int16_t *temperature_centi_c)
 {
-    int64_t var1;
-    int64_t var2;
-    int64_t delta;
-    int64_t fine;
-    int64_t temperature;
+    int32_t adc = (int32_t)adc_temperature;
+    int32_t var1;
+    int32_t var2;
+    int32_t temperature;
 
-    delta = (int64_t)(adc_temperature >> 3) -
-            ((int64_t)s_calibration.dig_T1 * 2);
-    var1 = (delta * s_calibration.dig_T2) >> 11;
-
-    delta = (int64_t)(adc_temperature >> 4) - s_calibration.dig_T1;
-    var2 = (((delta * delta) >> 12) * s_calibration.dig_T3) >> 14;
-    fine = var1 + var2;
-    if (fine < INT32_MIN || fine > INT32_MAX) {
-        return false;
-    }
-
-    *t_fine = (int32_t)fine;
-    temperature = (fine * 5 + 128) >> 8;
+    var1 = ((((adc >> 3) - ((int32_t)s_calibration.dig_T1 << 1))) *
+            (int32_t)s_calibration.dig_T2) >> 11;
+    var2 = (((((adc >> 4) - (int32_t)s_calibration.dig_T1) *
+              ((adc >> 4) - (int32_t)s_calibration.dig_T1)) >> 12) *
+            (int32_t)s_calibration.dig_T3) >> 14;
+    *t_fine = var1 + var2;
+    temperature = (*t_fine * 5 + 128) >> 8;
     if (temperature < -4000 || temperature > 8500) {
         return false;
     }
@@ -200,20 +186,17 @@ static bool compensate_temperature(uint32_t adc_temperature, int32_t *t_fine,
 
 static uint32_t compensate_humidity(uint16_t adc_humidity, int32_t t_fine)
 {
-    int64_t value;
-    int64_t factor;
-    int64_t fine = (int64_t)t_fine - 76800;
+    int32_t value;
 
-    value = (((((int64_t)adc_humidity * 16384) -
-               ((int64_t)s_calibration.dig_H4 * 1048576) -
-               ((int64_t)s_calibration.dig_H5 * fine)) + 16384) >> 15);
-    factor = (((((fine * s_calibration.dig_H6) >> 10) *
-                (((fine * s_calibration.dig_H3) >> 11) + 32768)) >> 10) +
-              2097152);
-    factor = ((factor * s_calibration.dig_H2 + 8192) >> 14);
-    value *= factor;
-    value -= (((((value >> 15) * (value >> 15)) >> 7) *
-               s_calibration.dig_H1) >> 4);
+    value = t_fine - 76800;
+    value = (((((int32_t)adc_humidity << 14) -
+               ((int32_t)s_calibration.dig_H4 << 20) -
+               ((int32_t)s_calibration.dig_H5 * value)) + 16384) >> 15) *
+            (((((((value * (int32_t)s_calibration.dig_H6) >> 10) *
+                 (((value * (int32_t)s_calibration.dig_H3) >> 11) + 32768)) >> 10) +
+               2097152) * (int32_t)s_calibration.dig_H2 + 8192) >> 14);
+    value = value - (((((value >> 15) * (value >> 15)) >> 7) *
+                      (int32_t)s_calibration.dig_H1) >> 4);
 
     if (value < 0) {
         value = 0;
@@ -224,29 +207,39 @@ static uint32_t compensate_humidity(uint16_t adc_humidity, int32_t t_fine)
     return (uint32_t)(value >> 12);
 }
 
-void bme280_init(void)
+static bool probe_chip(uint8_t addr)
 {
     uint8_t chip_id;
 
+    s_i2c_addr = addr;
+    return twi_read_bytes(BME280_REG_CHIP_ID, &chip_id, 1u) &&
+           chip_id == BME280_CHIP_ID;
+}
+
+void bme280_init(void)
+{
     s_calibration_valid = false;
+
+    PIOA->PUER = BIT(PIN_BME_SDA) | BIT(PIN_BME_SCL);
+    PIOA->MDER = BIT(PIN_BME_SDA) | BIT(PIN_BME_SCL);
     PIOA->ABSR &= ~(BIT(PIN_BME_SDA) | BIT(PIN_BME_SCL));
     PIOA->PDR = BIT(PIN_BME_SDA) | BIT(PIN_BME_SCL);
-    PIOA->PUER = BIT(PIN_BME_SDA) | BIT(PIN_BME_SCL);
 
-    TWI0->CR = TWI_CR_SWRST | TWI_CR_MSDIS;
+    TWI0->CR = TWI_CR_SWRST;
+    delay_us(100u);
     TWI0->CR = TWI_CR_MSEN;
-
-    /* 48 MHz, CKDIV=1, CLDIV=CHDIV=118 gives approximately 100 kHz. */
+    /* 48 MHz, CKDIV=1, CLDIV=CHDIV=118 ≈ 100 kHz. */
     TWI0->CWGR = 118u | (118u << 8) | (1u << 16);
 
-    if (!twi_read_bytes(BME280_REG_CHIP_ID, &chip_id, 1u) ||
-        chip_id != BME280_CHIP_ID) {
+    if (!probe_chip(BME280_ADDR_PRIMARY) &&
+        !probe_chip(BME280_ADDR_SECONDARY)) {
         return;
     }
 
     if (!twi_write_byte(BME280_REG_RESET, 0xB6u)) {
         return;
     }
+    delay_ms(10u);
     if (!wait_for_status_clear(BME280_STATUS_IM_UPDATE)) {
         return;
     }
@@ -255,7 +248,7 @@ void bme280_init(void)
         return;
     }
 
-    /* Configure before starting normal-mode measurements. */
+    /* Humidity oversampling must be written before CTRL_MEAS. */
     if (!twi_write_byte(BME280_REG_CTRL_HUM, 0x01u) ||
         !twi_write_byte(BME280_REG_CONFIG, 0x00u) ||
         !twi_write_byte(BME280_REG_CTRL_MEAS, 0x27u)) {
@@ -263,21 +256,6 @@ void bme280_init(void)
     }
     delay_ms(30u);
     s_calibration_valid = true;
-}
-
-uint16_t bme280_read(uint16_t register_addr)
-{
-    uint8_t data[2];
-
-    if (!twi_read_bytes((uint8_t)register_addr, data, 2u)) {
-        return 0u;
-    }
-    return ((uint16_t)data[0] << 8) | (uint16_t)data[1];
-}
-
-uint16_t bme280_read_reg(uint16_t register_addr)
-{
-    return bme280_read(register_addr);
 }
 
 bool bme280_read_compensated(int16_t *temperature_centi_c,
@@ -290,17 +268,22 @@ bool bme280_read_compensated(int16_t *temperature_centi_c,
     int32_t t_fine;
 
     if (!s_calibration_valid || temperature_centi_c == 0 ||
-        humidity_percent == 0 ||
+        humidity_percent == 0) {
+        return false;
+    }
+
+    if (!wait_for_status_clear(BME280_STATUS_MEASURING) ||
         !twi_read_bytes(BME280_REG_DATA, data, sizeof(data))) {
         return false;
     }
 
-    adc_temperature = ((uint32_t)data[0] << 12) |
-                      ((uint32_t)data[1] << 4) |
-                      ((uint32_t)data[2] >> 4);
+    /* Burst from 0xF7: press[3], temp[3], hum[2]. */
+    adc_temperature = ((uint32_t)data[3] << 12) |
+                      ((uint32_t)data[4] << 4) |
+                      ((uint32_t)data[5] >> 4);
     adc_humidity = ((uint16_t)data[6] << 8) | data[7];
 
-    if (adc_temperature == 0x80000u) {
+    if (adc_temperature == 0x80000u || adc_humidity == 0x8000u) {
         return false;
     }
 

@@ -2,7 +2,7 @@
 #include "humidity.h"
 #include "ili9225.h"
 #include "system.h"
-#include "../include/bme280.h"
+#include "bme280.h"
 
 #define HUMIDITY_VALUE_REFRESH_INTERVAL_MS 5000u
 #define HUMIDITY_GRAPH_INTERVAL_MS 600000u
